@@ -42,6 +42,16 @@ jobs:
               f.write("undef AP_LANDINGGEAR_ENABLED\n")
               f.write("define AP_LANDINGGEAR_ENABLED 0\n")
               f.write("define AP_RANGEFINDER_ENABLED 0\n")
+              f.write("undef AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED\n")
+              f.write("define AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED 0\n")
+              f.write("undef AP_RANGEFINDER_BENEWAKE_TF02_ENABLED\n")
+              f.write("define AP_RANGEFINDER_BENEWAKE_TF02_ENABLED 0\n")
+              f.write("undef AP_RANGEFINDER_BENEWAKE_TF03_ENABLED\n")
+              f.write("define AP_RANGEFINDER_BENEWAKE_TF03_ENABLED 0\n")
+              f.write("undef AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED\n")
+              f.write("define AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED 0\n")
+              f.write("undef AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED\n")
+              f.write("define AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED 0\n")
           EOF
 
       - name: Configure and Build ArduCopter
