@@ -1,4 +1,4 @@
-name: Build FlywooF405HD-AIOv2 BMI270
+name: Build FlywooF405 Universal (MPU6000+ICM42688+BMI270)
 
 on:
   workflow_dispatch:
@@ -21,48 +21,76 @@ jobs:
           git config --global --add safe.directory '*'
           git submodule update --init --recursive --depth 1
 
-      - name: Patch FlywooF405HD-AIOv2 for BMI270 and Servo Gimbal
+      - name: Patch FlywooF405S-AIO (inherited by HD-AIOv2) for Universal IMUs + Servo Gimbal
         run: |
           python3 - <<'EOF'
-          import re
           p_base = "libraries/AP_HAL_ChibiOS/hwdef/FlywooF405S-AIO/hwdef.dat"
           txt = open(p_base).read()
-          txt = re.sub(r"SPIDEV\s+mpu6000\b.*", "SPIDEV bmi270    SPI1 DEVID1 GYRO1_CS   MODE3   1*MHZ   8*MHZ", txt)
-          txt = re.sub(r"IMU\s+Invensense\s+SPI:mpu6000.*", "IMU BMI270       SPI:bmi270   ROTATION_NONE", txt)
-          assert "SPIDEV bmi270" in txt and "IMU BMI270" in txt, "Patch failed!"
-          open(p_base, "w").write(txt)
 
-          p_hd = "libraries/AP_HAL_ChibiOS/hwdef/FlywooF405HD-AIOv2/hwdef.dat"
-          with open(p_hd, "a") as f:
-              f.write("\n# Enable Servo Gimbal Mount & trim unused features for 1MB flash headroom\n")
-              f.write("undef HAL_MOUNT_ENABLED\n")
-              f.write("define HAL_MOUNT_ENABLED 1\n")
-              f.write("define AP_MOUNT_BACKEND_DEFAULT_ENABLED 0\n")
-              f.write("define HAL_MOUNT_SERVO_ENABLED 1\n")
-              f.write("undef AP_LANDINGGEAR_ENABLED\n")
-              f.write("define AP_LANDINGGEAR_ENABLED 0\n")
-              f.write("define AP_RANGEFINDER_ENABLED 0\n")
-              f.write("undef AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED\n")
-              f.write("define AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED 0\n")
-              f.write("undef AP_RANGEFINDER_BENEWAKE_TF02_ENABLED\n")
-              f.write("define AP_RANGEFINDER_BENEWAKE_TF02_ENABLED 0\n")
-              f.write("undef AP_RANGEFINDER_BENEWAKE_TF03_ENABLED\n")
-              f.write("define AP_RANGEFINDER_BENEWAKE_TF03_ENABLED 0\n")
-              f.write("undef AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED\n")
-              f.write("define AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED 0\n")
-              f.write("undef AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED\n")
-              f.write("define AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED 0\n")
+          # Keep icm42688 AND mpu6000, and ADD bmi270 on the same GYRO1_CS pin
+          spidev_anchor = "SPIDEV mpu6000   SPI1 DEVID1 GYRO1_CS   MODE3   1*MHZ   8*MHZ"
+          imu_anchor = "IMU Invensense   SPI:mpu6000  ROTATION_YAW_90"
+          assert spidev_anchor in txt, "SPIDEV mpu6000 anchor not found!"
+          assert imu_anchor in txt, "IMU mpu6000 anchor not found!"
+
+          txt = txt.replace(
+              spidev_anchor,
+              spidev_anchor + "\nSPIDEV bmi270    SPI1 DEVID1 GYRO1_CS   MODE3   1*MHZ   8*MHZ",
+              1,
+          )
+          txt = txt.replace(
+              imu_anchor,
+              imu_anchor + "\nIMU BMI270       SPI:bmi270   ROTATION_NONE",
+              1,
+          )
+
+          # Append Servo Gimbal + 1MB flash trim AFTER minimize_fpv_osd.inc (inherited by FlywooF405HD-AIOv2)
+          txt += (
+              "\n# Enable Servo Gimbal Mount & trim unused features for 1MB flash headroom\n"
+              "undef HAL_MOUNT_ENABLED\n"
+              "define HAL_MOUNT_ENABLED 1\n"
+              "define AP_MOUNT_BACKEND_DEFAULT_ENABLED 0\n"
+              "define HAL_MOUNT_SERVO_ENABLED 1\n"
+              "undef AP_LANDINGGEAR_ENABLED\n"
+              "define AP_LANDINGGEAR_ENABLED 0\n"
+              "define AP_RANGEFINDER_ENABLED 0\n"
+              "undef AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED\n"
+              "define AP_RANGEFINDER_BACKEND_DEFAULT_ENABLED 0\n"
+              "undef AP_RANGEFINDER_BENEWAKE_TF02_ENABLED\n"
+              "define AP_RANGEFINDER_BENEWAKE_TF02_ENABLED 0\n"
+              "undef AP_RANGEFINDER_BENEWAKE_TF03_ENABLED\n"
+              "define AP_RANGEFINDER_BENEWAKE_TF03_ENABLED 0\n"
+              "undef AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED\n"
+              "define AP_RANGEFINDER_BENEWAKE_TFMINI_ENABLED 0\n"
+              "undef AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED\n"
+              "define AP_RANGEFINDER_BENEWAKE_TFMINIPLUS_ENABLED 0\n"
+          )
+
+          assert "SPIDEV icm42688" in txt and "SPIDEV mpu6000" in txt and "SPIDEV bmi270" in txt
+          assert "IMU Invensensev3" in txt and "IMU Invensense " in txt and "IMU BMI270" in txt
+          open(p_base, "w").write(txt)
           EOF
 
-      - name: Configure and Build ArduCopter
+      - name: Build FlywooF405HD-AIOv2 Universal
         run: |
           ./waf configure --board FlywooF405HD-AIOv2
           ./waf copter
 
-      - name: Upload Firmware Artifact
+      - name: Build FlywooF405S-AIO Universal
+        run: |
+          ./waf configure --board FlywooF405S-AIO
+          ./waf copter
+
+      - name: Collect Firmware Binaries
+        run: |
+          mkdir -p out/FlywooF405HD-AIOv2 out/FlywooF405S-AIO
+          cp build/FlywooF405HD-AIOv2/bin/arducopter.apj out/FlywooF405HD-AIOv2/
+          cp build/FlywooF405HD-AIOv2/bin/arducopter_with_bl.hex out/FlywooF405HD-AIOv2/
+          cp build/FlywooF405S-AIO/bin/arducopter.apj out/FlywooF405S-AIO/
+          cp build/FlywooF405S-AIO/bin/arducopter_with_bl.hex out/FlywooF405S-AIO/
+
+      - name: Upload Universal Firmware Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FlywooF405HD-AIOv2-BMI270-Copter4.7.3
-          path: |
-            build/FlywooF405HD-AIOv2/bin/arducopter.apj
-            build/FlywooF405HD-AIOv2/bin/arducopter_with_bl.hex
+          name: FlywooF405-Universal-Copter4.7.3
+          path: out/
